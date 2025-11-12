@@ -1,0 +1,57 @@
+services:
+  backend:
+    build: backend
+    ports: 
+      - '8080:8080'
+    environment:
+      - DATABASE_IP=postgres
+      - DATABASE_NAME=swusic
+      - DATABASE_USER={user}
+      - DATABASE_PASSWORD={password}
+    depends_on:
+      - postgres
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail localhost:8000/flask-health-check || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+    command: gunicorn -w 3 -t 60 -b 0.0.0.0:8000 app:app
+
+  frontend:
+    build:
+      context: frontend
+      target: development
+    volumes:
+      - $PWD/frontend:/app
+      - /app/node_modules
+    ports:
+      - "3000:3000"
+    environment:
+      - BACKEND=http://backend:8000
+    stdin_open: true
+    tty: true
+    command: nodemon --watch src --watch static --ignore node_modules --ignore build --ignore .git --exec npm run dev -- --host=0.0.0.0 --port=3000
+
+  postgres:
+    image: postgres:latest
+    restart: always
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./backend/db:/docker-entrypoint-initdb.d
+    env_file:
+      - .env
+    environment:
+      - POSTGRES_DB=swusic
+      - POSTGRES_USER={user}
+      - POSTGRES_PASSWORD={password}
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d swusic"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres-data:
+    driver: local
